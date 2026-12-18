@@ -4,28 +4,28 @@ members = ["demo"]
 resolver = "3"
 
 [workspace.package]
-rust-version = "1.92"
+rust-version = "1.95"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 documentation = "https://docs.rs/egui-snarl"
 repository = "https://github.com/zakarumych/egui-snarl"
 
 [workspace.dependencies]
-egui = { version = "0.36" }
-eframe = { version = "0.36" }
-egui_extras = { version = "0.36" }
-syn = { version = "2" }
+egui = { version = "0.38" }
+eframe = { version = "0.38" }
+egui_extras = { version = "0.38" }
+syn = { version = "3" }
 serde = { version = "1" }
 serde_json = { version = "1" }
 
-egui-probe = { version = "0.13.0" }
-egui-scale = { version = "0.6.1" }
+egui-probe = { path = "vendor/egui-probe" }
+egui-scale = { version = "0.8.0", git = "https://github.com/Wreckoning90125/egui-scale.git", rev = "236093aec3046f488b7a253cff53b398613699d6" }
 wasm-bindgen-futures = "0.4"
 web-sys = "0.3.103"
 
 [package]
 name = "egui-snarl"
-version = "0.12.0"
+version = "0.14.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -61,3 +61,16 @@ wasm-bindgen-futures.workspace = true
 [[example]]
 name = "demo"
 required-features = ["serde", "egui-probe"]
+
+[[example]]
+name = "interaction"
+path = "examples/interaction/main.rs"
+required-features = ["serde"]
+
+[[example]]
+name = "pipes"
+path = "examples/pipes/main.rs"
+
+[[example]]
+name = "conduits"
+path = "examples/conduits/main.rs"
