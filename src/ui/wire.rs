@@ -1002,18 +1002,21 @@ impl WirePaint {
     }
 
     /// Shapes painted behind the wire's strokes, back to front.
+    #[must_use = "the returned shapes must be submitted to a painter"]
     #[inline]
     pub fn shapes_under(&self) -> &[Shape] {
         &self.shapes_under
     }
 
     /// Shapes painted in front of the wire's discs, back to front.
+    #[must_use = "the returned shapes must be submitted to a painter"]
     #[inline]
     pub fn shapes_over(&self) -> &[Shape] {
         &self.shapes_over
     }
 
     /// Shapes painted in front of the nodes, back to front.
+    #[must_use = "the returned shapes must be submitted to a painter"]
     #[inline]
     pub fn shapes_in_front(&self) -> &[Shape] {
         &self.shapes_in_front

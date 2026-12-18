@@ -1861,7 +1861,17 @@ where
     // so it does not follow the popup when egui moves the popup to keep it on screen.
     let mut active_insertion_anchor = None;
 
-    if let Some(interact_pos) = ui.ctx().input(|i| i.pointer.interact_pos()) {
+    let anchor_id = view_ids.graph_menu_popup_id();
+    // Lifting the last finger clears the pointer, even with the menu still open.
+    let menu_pos =
+        if !snarl_resp.secondary_clicked() && egui::Popup::is_id_open(ui.ctx(), anchor_id) {
+            ui.ctx()
+                .data(|d| d.get_temp::<InsertionAnchor>(anchor_id))
+                .map(|a| a.screen_pos)
+        } else {
+            None
+        };
+    if let Some(interact_pos) = menu_pos.or_else(|| ui.ctx().input(|i| i.pointer.interact_pos())) {
         if let Some(new_wires) = snarl_state.take_new_wires_menu() {
             let pins = match &new_wires {
                 NewWires::In(x) => AnyPins::In(x),
@@ -1900,8 +1910,6 @@ where
                     });
             }
         } else if viewer.has_graph_menu(interact_pos, snarl) {
-            let anchor_id = view_ids.graph_menu_popup_id();
-
             if snarl_resp.secondary_clicked() {
                 let anchor = transform.insertion_anchor_from_screen(interact_pos);
                 ui.ctx().data_mut(|d| d.insert_temp(anchor_id, anchor));

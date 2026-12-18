@@ -2010,3 +2010,40 @@ fn a_saved_graph_comes_back_with_the_same_endpoints() {
     assert!(world.outer().wire(outer_wire).is_some());
     assert_eq!(serde_json::to_string(&world.snarl).unwrap(), saved);
 }
+
+#[test]
+fn long_touch_replaces_mouse_menu_anchor_and_keeps_it_when_pointer_moves() {
+    let (snarl, _) = pair(true);
+    let mut world = World::new(
+        snarl,
+        Viewer {
+            graph_menu: true,
+            ..Viewer::default()
+        },
+    );
+    world.click(pos2(970.0, 660.0), PointerButton::Secondary);
+    let _ = world.settle();
+    assert!(!world.viewer.graph_menu_positions.is_empty());
+    world.click(pos2(55.0, 625.0), PointerButton::Primary);
+    let _ = world.settle();
+    assert!(world.outer().active_insertion_anchor.is_none());
+    world.viewer.graph_menu_positions.clear();
+    let held = pos2(120.0, 140.0);
+    world.long_press(held);
+    let _ = world.settle();
+    let expected = world.outer().transform.from_global * held;
+    let count = world.viewer.graph_menu_positions.len();
+    assert!(count > 0);
+    assert!(world.outer().active_insertion_anchor.is_some());
+    world.move_to(pos2(340.0, 540.0));
+    let _ = world.settle();
+    assert!(world.viewer.graph_menu_positions.len() > count);
+    for &pos in &world.viewer.graph_menu_positions {
+        assert_close(
+            pos,
+            expected,
+            1e-2,
+            "long touch replaces the secondary anchor",
+        );
+    }
+}
