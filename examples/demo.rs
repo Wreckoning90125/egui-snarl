@@ -849,6 +849,9 @@ impl SnarlViewer<DemoNode> for DemoViewer {
         ui: &mut Ui,
         snarl: &mut Snarl<DemoNode>,
     ) -> Option<Vec<NodeId>> {
+        if ui.ctx().text_edit_focused() {
+            return self.selected_nodes.take();
+        }
         match clipboard_event(ui) {
             Some(egui::Event::Copy) => self.copy_nodes(currently_selected, snarl, ui),
             Some(egui::Event::Cut) => self.cut_nodes(currently_selected, snarl, ui),
@@ -1397,4 +1400,29 @@ fn main() {
 fn format_float(v: f64) -> String {
     let v = (v * 1000.0).round() / 1000.0;
     format!("{v}")
+}
+
+#[test]
+fn text_cut_keeps_selected_graph_nodes() {
+    let ctx = egui::Context::default();
+    let mut viewer = DemoViewer::default();
+    let mut graph = Snarl::new();
+    let node = graph.insert_node(egui::Pos2::ZERO, DemoNode::Sink);
+    let mut text = String::from("edit");
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.text_edit_singleline(&mut text).request_focus();
+    });
+    output.textures_delta.clear();
+    let input = egui::RawInput {
+        events: vec![egui::Event::Cut],
+        ..Default::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| {
+        let _ = ui.text_edit_singleline(&mut text);
+        assert!(ui.ctx().text_edit_focused());
+        let _ = viewer.selected_nodes(&[node], ui, &mut graph);
+    });
+    output.textures_delta.clear();
+    assert!(graph.get_node(node).is_some());
+    assert!(viewer.clipboard.is_none());
 }
