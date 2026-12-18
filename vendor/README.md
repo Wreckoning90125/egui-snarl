@@ -1,0 +1,1 @@
+egui-probe 0.14.0 from crates.io (MIT OR Apache-2.0) supplies the optional graph property inspector. Its library is built against egui 0.38 with the published 0.14.0 derive macro. The library documentation test uses the workspace eframe. Standalone example targets are omitted.
