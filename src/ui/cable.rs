@@ -18,6 +18,15 @@ const MAX_SUBDIVIDED_POINTS: usize = 1024;
 /// How much farther than its half width a wall may reach at a sharp bend.
 const MAX_MITRE: f32 = 2.0;
 
+fn inside_triangle(p: Pos2, a: Pos2, b: Pos2, c: Pos2) -> bool {
+    let cross = |u: Vec2, v: Vec2| u.x * v.y - u.y * v.x;
+    let area = cross(b - a, c - a);
+    area != 0.0
+        && [(a, b), (b, c), (c, a)]
+            .into_iter()
+            .all(|(x, y)| cross(y - x, p - x) * area >= 0.0)
+}
+
 /// The shortest run a cut leaves between itself and the next point of the cable.
 const SHORTEST_RUN: f32 = 0.05;
 
@@ -112,8 +121,11 @@ impl CableGeometry {
             None => Rect::from_points(&points),
             Some(radii) => {
                 let mut bounds = Rect::NOTHING;
-                for (&point, &radius) in points.iter().zip(radii) {
+                for (index, (&point, &radius)) in points.iter().zip(radii).enumerate() {
                     bounds |= Rect::from_center_size(point, Vec2::splat(2.0 * radius));
+                    let wall = Self::side(&points, index) * radius;
+                    bounds.extend_with(point - wall);
+                    bounds.extend_with(point + wall);
                 }
                 bounds
             }
@@ -538,7 +550,22 @@ impl CableGeometry {
             let reach = egui::lerp(radii[index - 1]..=radii[index], t).max(tolerance);
             let outside = distance - reach;
 
-            if outside <= 0.0 && best.is_none_or(|(least, _)| outside < least) {
+            if best.is_some_and(|(least, _)| outside >= least) {
+                continue;
+            }
+            // The outside of a mitred bend can extend past the round segment cap.
+            // Test the same diagonal as band(), without allocating a ribbon mesh.
+            if outside > 0.0 {
+                let left = Self::side(&self.points, index - 1) * radii[index - 1];
+                let right = Self::side(&self.points, index) * radii[index];
+                let to = self.points[index];
+                if !inside_triangle(pos, from - left, from + left, to - right)
+                    && !inside_triangle(pos, from + left, to + right, to - right)
+                {
+                    continue;
+                }
+            }
+            {
                 let length = (self.lengths[index] - self.lengths[index - 1])
                     .mul_add(t, self.lengths[index - 1]);
 
@@ -588,34 +615,33 @@ impl CableGeometry {
     /// For each point of the cable, the step that moves it one unit sideways: along the
     /// normal there, longer at a bend so that the moved point sits on the mitre.
     fn sides(&self) -> Vec<Vec2> {
-        let last = self.points.len() - 1;
-
-        (0..=last)
-            .map(|index| {
-                let before =
-                    (index > 0).then(|| unit_or_x(self.points[index] - self.points[index - 1]));
-                let after =
-                    (index < last).then(|| unit_or_x(self.points[index + 1] - self.points[index]));
-
-                let (tangent, mitre) = match (before, after) {
-                    (Some(before), Some(after)) => {
-                        let sum = before + after;
-                        let length = sum.length();
-                        if length > 1e-4 {
-                            let tangent = sum / length;
-                            // One over the cosine of half the turn.
-                            (tangent, (1.0 / tangent.dot(after).max(1e-4)).min(MAX_MITRE))
-                        } else {
-                            (after, 1.0)
-                        }
-                    }
-                    (Some(tangent), None) | (None, Some(tangent)) => (tangent, 1.0),
-                    (None, None) => (Vec2::X, 1.0),
-                };
-
-                vec2(-tangent.y, tangent.x) * mitre
-            })
+        (0..self.points.len())
+            .map(|index| Self::side(&self.points, index))
             .collect()
+    }
+
+    fn side(points: &[Pos2], index: usize) -> Vec2 {
+        let last = points.len() - 1;
+        let before = (index > 0).then(|| unit_or_x(points[index] - points[index - 1]));
+        let after = (index < last).then(|| unit_or_x(points[index + 1] - points[index]));
+
+        let (tangent, mitre) = match (before, after) {
+            (Some(before), Some(after)) => {
+                let sum = before + after;
+                let length = sum.length();
+                if length > 1e-4 {
+                    let tangent = sum / length;
+                    // One over the cosine of half the turn.
+                    (tangent, (1.0 / tangent.dot(after).max(1e-4)).min(MAX_MITRE))
+                } else {
+                    (after, 1.0)
+                }
+            }
+            (Some(tangent), None) | (None, Some(tangent)) => (tangent, 1.0),
+            (None, None) => (Vec2::X, 1.0),
+        };
+
+        vec2(-tangent.y, tangent.x) * mitre
     }
 
     /// The two walls of a cable with half widths: the side [`CableAnchor::normal`] points
@@ -1082,6 +1108,19 @@ mod tests {
                 assert!(bounds.expand(1e-3).contains(point));
             }
         }
+    }
+
+    #[test]
+    fn painted_outer_elbow_can_be_picked_past_the_round_cap() {
+        let tube = elbow().with_radii(|_| 5.0);
+        assert!(tube.hit(pos2(104.5, -4.5), 0.0).is_some());
+        assert!(tube.hit(pos2(105.5, -4.5), 0.0).is_none());
+        assert!(tube.hit(pos2(104.5, -5.5), 0.0).is_none());
+        let rotated =
+            CableGeometry::from_points([pos2(-50.0, 50.0), pos2(0.0, 0.0), pos2(50.0, 50.0)])
+                .with_radii(|_| 5.0);
+        assert!(rotated.hit(pos2(0.0, -6.8), 0.0).is_some());
+        assert!(rotated.hit(pos2(0.0, -7.2), 0.0).is_none());
     }
 
     #[test]
